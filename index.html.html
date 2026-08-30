@@ -352,20 +352,13 @@
     </div>
 
     <div class="panel">
-      <h2>Vacation</h2>
-      <p class="hint">Mark days off — you'll be OFF DUTY for the whole range no matter what your rotation or roster says, and alerts/breaks stay quiet.</p>
-      <div class="grid-2">
-        <label class="field">
-          <span class="label-text">First day</span>
-          <input type="date" id="vacStart">
-        </label>
-        <label class="field">
-          <span class="label-text">Last day</span>
-          <input type="date" id="vacEnd">
-        </label>
+      <div class="toggle-row" style="padding:2px 0; border-bottom:none;">
+        <div>
+          <div class="t-label">Vacation mode</div>
+          <div class="t-sub">While on, no notifications are sent — landings, breaks, none.</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="vacationToggle"><span class="slider"></span></label>
       </div>
-      <button class="btn block secondary" id="addVacationBtn">Add vacation</button>
-      <div id="vacationList" style="margin-top:10px;"></div>
     </div>
 
     <div class="panel">
@@ -395,47 +388,14 @@
     </div>
 
     <div class="panel">
-      <h2>Lunch &amp; dinner breaks <span class="muted-tag">fallback</span></h2>
-      <p class="hint">Get a notification when it's time to clock out, and another when it's time to clock back in. On a day covered by your uploaded roster, the break time from the PDF is used automatically instead of this — this only applies when no roster is loaded for that day.</p>
-
-      <div class="toggle-row">
+      <h2>Breaks</h2>
+      <div class="toggle-row" style="padding:2px 0; border-bottom:none;">
         <div>
-          <div class="t-label">Lunch break</div>
-          <div class="t-sub" id="lunchSub">Off</div>
+          <div class="t-label">Notify me at breaks</div>
+          <div class="t-sub">Uses the break time from your uploaded roster for each day — clock-out ping, then clock-in ping.</div>
         </div>
-        <label class="switch"><input type="checkbox" id="lunchEnabled"><span class="slider"></span></label>
+        <label class="switch"><input type="checkbox" id="notifyBreaksToggle"><span class="slider"></span></label>
       </div>
-      <div class="grid-2" style="margin-top:10px;">
-        <label class="field">
-          <span class="label-text">Clock out</span>
-          <input type="text" id="lunchStart" placeholder="12:00">
-        </label>
-        <label class="field">
-          <span class="label-text">Clock in</span>
-          <input type="text" id="lunchEnd" placeholder="13:00">
-        </label>
-      </div>
-
-      <div class="toggle-row">
-        <div>
-          <div class="t-label">Dinner break</div>
-          <div class="t-sub" id="dinnerSub">Off</div>
-        </div>
-        <label class="switch"><input type="checkbox" id="dinnerEnabled"><span class="slider"></span></label>
-      </div>
-      <div class="grid-2" style="margin-top:10px;">
-        <label class="field">
-          <span class="label-text">Clock out</span>
-          <input type="text" id="dinnerStart" placeholder="19:00">
-        </label>
-        <label class="field">
-          <span class="label-text">Clock in</span>
-          <input type="text" id="dinnerEnd" placeholder="20:00">
-        </label>
-      </div>
-
-      <button class="btn block" id="saveBreaksBtn" style="margin-top:4px;">Save break times</button>
-      <p class="hint" style="margin-top:10px;">Break notifications use the same permission as landing alerts — turn on "Landing notifications" in Settings and allow notifications when prompted, or breaks will save silently but won't alert you.</p>
     </div>
   </section>
 
@@ -539,7 +499,8 @@
 
     <footer class="about">
       <b>About the data</b> — traffic is inferred from public ADS-B receiver data (adsb.lol) and route lookups (hexdb.io), free public sources with no guarantee of full coverage. Treat the live board as a heads-up, and use the manual add form for anything it misses — especially for records you're submitting to the company.<br><br>
-      <b>Install like an app</b> — open this page in Safari, tap Share → "Add to Home Screen". It'll launch full-screen with its own icon, and can hold notifications while open.
+      <b>Install like an app</b> — open this page in Safari, tap Share → "Add to Home Screen". It'll launch full-screen with its own icon, and can hold notifications while open.<br><br>
+      Build: <span id="buildIdLabel">—</span>
     </footer>
   </section>
 
@@ -575,6 +536,7 @@
     KBOS:"Boston", KJFK:"New York JFK", CYYT:"St. John's"
   };
   const CODE_ICAO = {SP:"SAT", S4:"RZO", TAP:"TAP", TP:"TAP"};
+  const BUILD_ID = '2026-08-30-7'; // bumped each time this file changes — shown in Settings and console
 
   if(window.pdfjsLib){
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -585,12 +547,9 @@
     codes:["SP","S4","TAP"],
     notify:false, liveTracking:false,
     lat:38.7611, lon:-27.0908, radius:12,
-    breaks:{
-      lunchEnabled:false, lunchStart:'12:00', lunchEnd:'13:00',
-      dinnerEnabled:false, dinnerStart:'19:00', dinnerEnd:'20:00'
-    },
+    notifyBreaks:false,
     rosterIdentifier:'', roster:{}, rosterMonths:[],
-    vacations:[]
+    vacationMode:false
   };
   let log = []; // {id, date, reg, flight, route, loggedAt}
   let boardEvents = []; // {id, ts, reg, flight, code, route, status:'landed'|'departed'}
@@ -652,8 +611,8 @@
   function dateStrOf(d){ return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()); }
   function timeToMin(t){ if(!t) return null; const [h,m]=t.split(':').map(Number); return h*60+m; }
 
-  function isVacation(dateStr){
-    return (settings.vacations||[]).some(v => dateStr >= v.start && dateStr <= v.end);
+  function isVacation(){
+    return !!settings.vacationMode;
   }
 
   function rosterEntryFor(dateStr){
@@ -662,16 +621,16 @@
 
   // Combines vacation > uploaded roster > fallback rotation, and understands overnight shifts.
   function getDutyInfo(now){
-    const todayD = dateStrOf(now);
-    if(isVacation(todayD)) return {onDuty:false, source:'vacation', label:'VACATION'};
+    if(isVacation()) return {onDuty:false, source:'vacation', label:'VACATION MODE'};
 
+    const todayD = dateStrOf(now);
     const nowMin = now.getHours()*60 + now.getMinutes();
     const yest = new Date(now); yest.setDate(yest.getDate()-1);
     const yestD = dateStrOf(yest);
     const yestEntry = rosterEntryFor(yestD);
 
     // an overnight shift that started yesterday and is still running past midnight
-    if(yestEntry && !yestEntry.isOff && yestEntry.overnight && !isVacation(yestD)){
+    if(yestEntry && !yestEntry.isOff && yestEntry.overnight){
       const endMin = timeToMin(yestEntry.end);
       if(nowMin < endMin){
         return {onDuty:true, source:'roster', label:`${yestEntry.code} ${yestEntry.start}–${yestEntry.end}`, entry:yestEntry};
@@ -930,28 +889,10 @@
     }).join('');
   }
 
-  function renderVacationList(){
-    const list = settings.vacations || [];
-    const el = $('vacationList');
-    if(!el) return;
-    if(list.length === 0){ el.innerHTML = ''; return; }
-    el.innerHTML = list.map((v,idx)=>`
-      <div class="roster-loaded-chip">
-        <span>${v.start}${v.end!==v.start ? ' → '+v.end : ''}</span>
-        <button class="del-x" data-idx="${idx}">✕</button>
-      </div>
-    `).join('');
-    el.querySelectorAll('.del-x').forEach(btn=>{
-      btn.addEventListener('click', ()=>{
-        settings.vacations.splice(parseInt(btn.dataset.idx,10),1);
-        saveSettings(); renderVacationList(); renderDuty(); renderCyclePreview();
-      });
-    });
-  }
-
 
   function notify(title, body){
     if(!settings.notify) return;
+    if(isVacation()) return;
     if(getDutyInfo(new Date()).onDuty !== true) return;
     if(!('Notification' in window)) return;
     if(Notification.permission === 'granted'){
@@ -961,26 +902,17 @@
 
   /* ---------------- BREAK REMINDERS ---------------- */
   function checkBreaks(){
+    if(!settings.notifyBreaks) return;
+    if(isVacation()) return;
     const now = new Date();
     const hhmm = pad(now.getHours())+':'+pad(now.getMinutes());
     const today = todayStr();
-    if(isVacation(today)) return;
 
     const candidates = [];
     const entry = rosterEntryFor(today);
     if(entry && !entry.isOff && entry.breakStart && entry.breakEnd){
       candidates.push({key:'break-out', time:entry.breakStart, title:'Break', body:`Clock out for your break (${entry.code}).`});
       candidates.push({key:'break-in', time:entry.breakEnd, title:'Break over', body:'Clock back in from your break.'});
-    } else if(!entry && isWorkDay(now) === true){
-      const b = settings.breaks || {};
-      if(b.lunchEnabled){
-        candidates.push({key:'lunch-out', time:b.lunchStart, title:'Lunch break', body:'Clock out for lunch.'});
-        candidates.push({key:'lunch-in', time:b.lunchEnd, title:'Lunch over', body:'Clock back in from lunch.'});
-      }
-      if(b.dinnerEnabled){
-        candidates.push({key:'dinner-out', time:b.dinnerStart, title:'Dinner break', body:'Clock out for dinner.'});
-        candidates.push({key:'dinner-in', time:b.dinnerEnd, title:'Dinner over', body:'Clock back in from dinner.'});
-      }
     }
     candidates.forEach(c => {
       if(c.time !== hhmm) return;
@@ -988,7 +920,7 @@
       if(breakFired[fireKey]) return;
       breakFired[fireKey] = true;
       saveBreakFired();
-      if(settings.notify && 'Notification' in window && Notification.permission === 'granted'){
+      if('Notification' in window && Notification.permission === 'granted'){
         try{ new Notification(c.title, {body:c.body}); }catch(e){}
       }
     });
@@ -1355,15 +1287,9 @@
       }
     });
 
-    $('addVacationBtn').addEventListener('click', ()=>{
-      const start = $('vacStart').value, end = $('vacEnd').value;
-      if(!start || !end){ alert('Pick both a first and last day.'); return; }
-      if(end < start){ alert('Last day must be on or after the first day.'); return; }
-      settings.vacations = settings.vacations || [];
-      settings.vacations.push({start, end});
-      settings.vacations.sort((a,b)=> a.start < b.start ? -1 : 1);
-      saveSettings(); renderVacationList(); renderDuty(); renderCyclePreview();
-      $('vacStart').value=''; $('vacEnd').value='';
+    $('vacationToggle').addEventListener('change', (e)=>{
+      settings.vacationMode = e.target.checked;
+      saveSettings(); renderDuty();
     });
 
     $('manAddBtn').addEventListener('click', ()=>{
@@ -1378,22 +1304,10 @@
 
     $('copyLogBtn').addEventListener('click', copyLog);
 
-    $('saveBreaksBtn').addEventListener('click', ()=>{
-      const timeRe = /^([01]\d|2[0-3]):[0-5]\d$/;
-      const ls = $('lunchStart').value.trim(), le = $('lunchEnd').value.trim();
-      const ds = $('dinnerStart').value.trim(), de = $('dinnerEnd').value.trim();
-      if($('lunchEnabled').checked && (!timeRe.test(ls) || !timeRe.test(le))){ alert('Enter lunch times as HH:MM, e.g. 12:00'); return; }
-      if($('dinnerEnabled').checked && (!timeRe.test(ds) || !timeRe.test(de))){ alert('Enter dinner times as HH:MM, e.g. 19:00'); return; }
-      settings.breaks = {
-        lunchEnabled: $('lunchEnabled').checked, lunchStart: ls || '12:00', lunchEnd: le || '13:00',
-        dinnerEnabled: $('dinnerEnabled').checked, dinnerStart: ds || '19:00', dinnerEnd: de || '20:00'
-      };
-      saveSettings(); renderBreakSubs();
-      const btn = $('saveBreaksBtn'); const orig = btn.textContent;
-      btn.textContent = 'Saved ✓'; setTimeout(()=>btn.textContent=orig, 1200);
+    $('notifyBreaksToggle').addEventListener('change', (e)=>{
+      settings.notifyBreaks = e.target.checked;
+      saveSettings();
     });
-    $('lunchEnabled').addEventListener('change', renderBreakSubs);
-    $('dinnerEnabled').addEventListener('change', renderBreakSubs);
 
     $('notifyToggle').addEventListener('change', (e)=>{ settings.notify = e.target.checked; saveSettings(); });
     $('permBtn').addEventListener('click', async ()=>{
@@ -1428,11 +1342,6 @@
     });
   }
 
-  function renderBreakSubs(){
-    $('lunchSub').textContent = $('lunchEnabled').checked ? `${$('lunchStart').value} – ${$('lunchEnd').value}` : 'Off';
-    $('dinnerSub').textContent = $('dinnerEnabled').checked ? `${$('dinnerStart').value} – ${$('dinnerEnd').value}` : 'Off';
-  }
-
   function applySettingsToForm(){
     if(settings.scheduleStart) $('schedStart').value = settings.scheduleStart;
     $('schedWork').value = settings.workDays;
@@ -1444,14 +1353,8 @@
     $('setRadius').value = settings.radius;
     $('manDate').value = todayStr();
     $('rosterIdentifier').value = settings.rosterIdentifier || '';
-    const b = settings.breaks || {};
-    $('lunchEnabled').checked = !!b.lunchEnabled;
-    $('lunchStart').value = b.lunchStart || '12:00';
-    $('lunchEnd').value = b.lunchEnd || '13:00';
-    $('dinnerEnabled').checked = !!b.dinnerEnabled;
-    $('dinnerStart').value = b.dinnerStart || '19:00';
-    $('dinnerEnd').value = b.dinnerEnd || '20:00';
-    renderBreakSubs();
+    $('notifyBreaksToggle').checked = !!settings.notifyBreaks;
+    $('vacationToggle').checked = !!settings.vacationMode;
   }
 
   async function init(){
@@ -1459,12 +1362,15 @@
     wireTabs(); wireForms();
     applySettingsToForm();
     renderDuty(); renderCyclePreview(); renderCodeChips();
-    renderRosterLoaded(); renderVacationList();
+    renderRosterLoaded();
     renderBoard(); renderSpToday(); renderLog();
     tickClock(); setInterval(tickClock, 1000);
     setInterval(()=>{ renderDuty(); checkBreaks(); }, 60000);
     checkBreaks();
     if(settings.liveTracking) setLive(true);
+    const buildLabel = $('buildIdLabel');
+    if(buildLabel) buildLabel.textContent = BUILD_ID;
+    console.log('Lajes Watch build:', BUILD_ID);
   }
 
   init();
