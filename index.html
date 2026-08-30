@@ -536,7 +536,7 @@
     KBOS:"Boston", KJFK:"New York JFK", CYYT:"St. John's"
   };
   const CODE_ICAO = {SP:"SAT", S4:"RZO", TAP:"TAP", TP:"TAP"};
-  const BUILD_ID = '2026-08-30-7'; // bumped each time this file changes — shown in Settings and console
+  const BUILD_ID = '2026-08-30-8'; // bumped each time this file changes — shown in Settings and console
 
   if(window.pdfjsLib){
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -996,9 +996,10 @@
       statusLine.textContent = 'Live tracking unavailable on a local file';
       $('boardBanner').innerHTML = `<div class="banner warn">This page is running from a local file, not a real web address — browsers block local files from reaching the internet for security, so live tracking can't work here no matter how it's launched (Home Screen icon included). Host the file at any https:// address and open it from there instead. Ask me and I'll walk you through it.</div>`;
       btn.classList.remove('spin');
-      return;
+      return false;
     }
 
+    let ok = false;
     try{
       const {data, host} = await fetchAircraftNearby();
       const list = data.ac || data.aircraft || [];
@@ -1025,11 +1026,14 @@
       }
       statusLine.innerHTML = `<b>●</b> Live via ${host} · last check ${timeStr(new Date())}${sawMatch?'':' · no tracked traffic in range'}`;
       $('boardBanner').innerHTML = '';
+      ok = true;
     }catch(e){
-      statusLine.textContent = 'Live check failed — showing manual entries only';
-      $('boardBanner').innerHTML = `<div class="banner warn">Couldn't reach live flight data just now (${e.message}). You can still add flights manually in the SP Log tab.</div>`;
+      const nextDelayMin = Math.round(Math.min(BASE_POLL_MS * Math.pow(2, consecutiveFailures+1), MAX_POLL_MS) / 60000);
+      statusLine.textContent = `Live check failed — retrying in ~${nextDelayMin} min`;
+      $('boardBanner').innerHTML = `<div class="banner warn">Couldn't reach live flight data just now (${e.message}). This often means the free source is temporarily rate-limiting requests — backing off automatically. You can still add flights manually in the SP Log tab.</div>`;
     }
     btn.classList.remove('spin');
+    return ok;
   }
 
   async function addEvent(ev){
@@ -1203,19 +1207,37 @@
   }
 
   /* ---------------- LIVE TOGGLE ---------------- */
+  const BASE_POLL_MS = 60000;      // 1 min base cadence — 25s was almost certainly triggering rate limits
+  const MAX_POLL_MS = 8 * 60000;   // back off up to 8 min after repeated failures
+  let consecutiveFailures = 0;
+  let pollTimeoutHandle = null;
+
+  function scheduleNextPoll(){
+    if(!settings.liveTracking) return;
+    const delay = Math.min(BASE_POLL_MS * Math.pow(2, consecutiveFailures), MAX_POLL_MS);
+    pollTimeoutHandle = setTimeout(async ()=>{
+      const ok = await pollBoard();
+      consecutiveFailures = ok ? 0 : consecutiveFailures + 1;
+      scheduleNextPoll();
+    }, delay);
+  }
+
   function setLive(on){
     settings.liveTracking = on;
     $('liveToggleSetting').checked = on;
     const eyebrow = $('liveEyebrow');
+    if(pollTimeoutHandle){ clearTimeout(pollTimeoutHandle); pollTimeoutHandle = null; }
     if(on){
       eyebrow.classList.remove('off');
       $('liveStatusLine').textContent = 'Starting live tracking…';
-      pollBoard();
-      pollTimer = setInterval(pollBoard, 25000);
+      consecutiveFailures = 0;
+      pollBoard().then(ok=>{
+        consecutiveFailures = ok ? 0 : 1;
+        scheduleNextPoll();
+      });
     } else {
       eyebrow.classList.add('off');
       $('liveStatusLine').textContent = 'Live tracking off';
-      if(pollTimer) clearInterval(pollTimer);
     }
     saveSettings();
   }
