@@ -442,6 +442,25 @@
     </div>
 
     <div class="panel">
+      <h2>Coverage area</h2>
+      <div class="grid-3">
+        <label class="field">
+          <span class="label-text">Latitude</span>
+          <input type="text" id="setLat" value="38.7611">
+        </label>
+        <label class="field">
+          <span class="label-text">Longitude</span>
+          <input type="text" id="setLon" value="-27.0908">
+        </label>
+        <label class="field">
+          <span class="label-text">Radius (nm)</span>
+          <input type="number" id="setRadius" value="12">
+        </label>
+      </div>
+      <button class="btn secondary block" id="saveCoverageBtn">Save</button>
+    </div>
+
+    <div class="panel">
       <h2>Your own relay <span class="muted-tag">optional</span></h2>
       <p class="hint">The airport site (and other sources) don't allow direct requests from apps like this, so Lajes Watch relays through a small helper. Public relays are free but flaky; if you've deployed the Cloudflare Worker relay I gave you, paste its address here and it'll be tried first, before the public fallbacks.</p>
       <label class="field">
@@ -458,7 +477,7 @@
     </div>
 
     <footer class="about">
-      <b>About the data</b> — traffic comes straight from Terceira airport's own arrivals/departures board (aerogarelajes.azores.gov.pt), fetched through a public relay since the airport's site doesn't allow direct cross-site requests from other web apps. The airport doesn't publish aircraft registrations, so those aren't shown automatically — add one when confirming a departure in SP Log if you want it recorded. Treat the board as a heads-up, and use the manual add form for anything it misses.<br><br>
+      <b>About the data</b> — traffic is tracked via public ADS-B data (adsb.lol and mirrors), routed through your relay if you've set one up in Settings. The airport's own arrivals/departures board has aircraft-registration numbers and exact times, but its site actively blocks automated requests (a Cloudflare bot-protection check), so it can't be fetched reliably from here — ADS-B is the dependable source. Treat the board as a heads-up, and use the manual add form for anything it misses.<br><br>
       <b>Install like an app</b> — open this page in Safari, tap Share → "Add to Home Screen". It'll launch full-screen with its own icon, and can hold notifications while open.<br><br>
       Build: <span id="buildIdLabel">—</span>
     </footer>
@@ -490,7 +509,7 @@
   "use strict";
 
   const CODE_ICAO = {SP:"SAT", S4:"RZO", TAP:"TAP", TP:"TAP"};
-  const BUILD_ID = '2026-08-31-2'; // bumped each time this file changes — shown in Settings and console
+  const BUILD_ID = '2026-08-31-3'; // bumped each time this file changes — shown in Settings and console
 
   if(window.pdfjsLib){
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -538,7 +557,6 @@
       const b = localStorage.getItem('lw-break-fired');
       if(b) breakFired = JSON.parse(b);
     }catch(e){}
-    loadFlightState();
   }
   async function saveSettings(){
     try{ localStorage.setItem('lw-settings', JSON.stringify(settings)); }catch(e){}
@@ -872,7 +890,7 @@
   }
 
 
-  /* ---------------- LIVE TRACKING (Terceira airport's own arrivals/departures board) ---------------- */
+  /* ---------------- LIVE TRACKING (ADS-B, routed through your own relay first) ---------------- */
   function codeForCallsign(cs){
     if(!cs) return null;
     const c = cs.trim().toUpperCase();
@@ -883,88 +901,71 @@
     return null;
   }
 
-  function titleCaseAirport(s){
-    if(!s) return '';
-    return s.toLowerCase().replace(/(^|[\s-])([a-zà-ÿ])/g, (m,sep,ch)=> sep + ch.toUpperCase());
-  }
+  const AIRPORTS = {
+    LPLA:"Terceira / Lajes", LPPT:"Lisbon", LPPD:"Ponta Delgada", LPHR:"Horta",
+    LPFL:"Flores", LPCR:"Corvo", LPMA:"Madeira", LPPS:"Porto Santo", LPPR:"Porto",
+    LPFR:"Faro", LEMD:"Madrid", LFPG:"Paris CDG", EGLL:"London Heathrow",
+    KBOS:"Boston", KJFK:"New York JFK", CYYT:"St. John's"
+  };
 
-  const ARR_URL = 'https://aerogarelajes.azores.gov.pt/chegada.aspx';
-  const DEP_URL = 'https://aerogarelajes.azores.gov.pt/partida.aspx';
+  const AC_MIRRORS = ['api.adsb.lol', 'api.adsb.fi', 'api.airplanes.live'];
   const CORS_RELAYS = [
     url => `https://corsproxy.io/?url=${encodeURIComponent(url)}`,
     url => `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`
   ];
 
-  async function fetchAirportHtml(url){
-    let lastErr = 'unknown error';
-    try{
-      const res = await fetch(url, {cache:'no-store'});
-      if(res.ok) return await res.text();
-      lastErr = `HTTP ${res.status}`;
-    }catch(e){ lastErr = (e && e.message) || 'network error'; }
-
+  function relayList(){
     const relays = [];
     if(settings.customRelay){
       const base = settings.customRelay.trim().replace(/\/$/, '');
       relays.push(u => `${base}?url=${encodeURIComponent(u)}`);
     }
     relays.push(...CORS_RELAYS);
+    return relays;
+  }
 
-    for(const buildRelayUrl of relays){
+  async function fetchJsonWithRelay(url){
+    let lastErr = 'unknown error';
+    try{
+      const res = await fetch(url, {cache:'no-store'});
+      if(res.ok) return await res.json();
+      lastErr = `HTTP ${res.status}`;
+    }catch(e){ lastErr = (e && e.message) || 'network error'; }
+
+    for(const buildRelayUrl of relayList()){
       try{
         const res = await fetch(buildRelayUrl(url), {cache:'no-store'});
         if(!res.ok){ lastErr = `relay → HTTP ${res.status}`; continue; }
-        return await res.text();
+        return JSON.parse(await res.text());
       }catch(e){ lastErr = `relay → ${(e && e.message) || 'network error'}`; }
     }
     throw new Error(lastErr);
   }
 
-  // Parses the airport's flight table without depending on exact CSS classes — matches rows by
-  // cell content shape (a day number, a time, a flight-code-shaped token), since that's stable
-  // even if the page's markup changes.
-  function parseAirportRows(html){
-    const doc = new DOMParser().parseFromString(html, 'text/html');
-    const dayRe = /^\d{1,2}$/;
-    const timeRe = /^\d{2}:\d{2}$/;
-    const flightRe = /^[A-Z]{1,3}\d{2,5}$/;
-    const out = [];
-    doc.querySelectorAll('tr').forEach(tr=>{
-      const cells = Array.from(tr.querySelectorAll('td')).map(td => (td.textContent || '').trim());
-      if(cells.length < 4) return;
-      const dayIdx = cells.findIndex(c => dayRe.test(c));
-      const timeIdx = cells.findIndex(c => timeRe.test(c));
-      const flightIdx = cells.findIndex(c => flightRe.test(c));
-      if(dayIdx < 0 || timeIdx < 0 || flightIdx < 0) return;
-
-      let otherAirport = '', status = '';
-      cells.forEach((c, idx)=>{
-        if(idx===dayIdx || idx===timeIdx || idx===flightIdx || !c || c === '#') return;
-        const tokens = c.split(/\s+/).filter(t => t && t !== '#');
-        const isCodeshareList = tokens.length > 0 && tokens.every(t => flightRe.test(t));
-        if(isCodeshareList) return; // e.g. "# S48826 LG1986 AD7470" — partner flight numbers, not the destination
-        if(/\d{2}:\d{2}/.test(c) || /cancel/i.test(c) || /check-?in/i.test(c) || /embarque/i.test(c)){
-          status = c;
-        } else if(!otherAirport){
-          otherAirport = c;
-        }
-      });
-      out.push({day: cells[dayIdx], time: cells[timeIdx], flight: cells[flightIdx], otherAirport, status});
-    });
-    return out;
+  async function fetchAircraftNearby(){
+    let lastErr = 'unknown error';
+    for(const host of AC_MIRRORS){
+      const url = `https://${host}/v2/point/${settings.lat}/${settings.lon}/${settings.radius}`;
+      try{
+        return {data: await fetchJsonWithRelay(url), host};
+      }catch(e){ lastErr = `${host}: ${e.message}`; }
+    }
+    throw new Error(lastErr);
   }
 
-  let flightState = {date: null, seen: {}};
-  function loadFlightState(){
+  async function lookupRoute(callsign){
     try{
-      const raw = localStorage.getItem('lw-flight-state');
-      if(raw) flightState = JSON.parse(raw);
-    }catch(e){}
-    if(flightState.date !== todayStr()) flightState = {date: todayStr(), seen: {}};
+      const url = 'https://hexdb.io/api/v1/route/icao/' + encodeURIComponent(callsign.trim());
+      const data = await fetchJsonWithRelay(url);
+      if(data && data.route){
+        const parts = data.route.split('-');
+        return {from: AIRPORTS[parts[0]] || parts[0] || '', to: AIRPORTS[parts[1]] || parts[1] || ''};
+      }
+    }catch(e){ /* route info is a nice-to-have, fail silently */ }
+    return null;
   }
-  function saveFlightState(){
-    try{ localStorage.setItem('lw-flight-state', JSON.stringify(flightState)); }catch(e){}
-  }
+
+  let acState = {}; // hex -> {onGround, lastSeen}
 
   async function pollBoard(manual){
     const statusLine = $('liveStatusLine');
@@ -978,45 +979,34 @@
       return false;
     }
 
-    if(flightState.date !== todayStr()) flightState = {date: todayStr(), seen: {}};
-
     let ok = false;
     try{
-      const [arrHtml, depHtml] = await Promise.all([
-        fetchAirportHtml(ARR_URL).catch(e => { throw new Error('arrivals: ' + e.message); }),
-        fetchAirportHtml(DEP_URL).catch(e => { throw new Error('departures: ' + e.message); })
-      ]);
-      const arrRows = parseAirportRows(arrHtml);
-      const depRows = parseAirportRows(depHtml);
+      const {data, host} = await fetchAircraftNearby();
+      const list = data.ac || data.aircraft || [];
+      let sawMatch = false;
+      for(const ac of list){
+        const cs = ac.flight || '';
+        const code = codeForCallsign(cs);
+        if(!code) continue;
+        sawMatch = true;
+        const hex = ac.hex || cs;
+        const onGround = ac.alt_baro === 'ground' || (typeof ac.alt_baro === 'number' && ac.alt_baro < 500 && (ac.gs||0) < 60);
+        const prev = acState[hex];
+        acState[hex] = {onGround, lastSeen: Date.now(), code, callsign: cs, reg: ac.r || hex};
 
-      arrRows.forEach(row=>{
-        const code = codeForCallsign(row.flight);
-        if(!code) return;
-        if(!/\d{2}:\d{2}/.test(row.status)) return; // no actual time yet = hasn't landed
-        const key = 'arr:' + row.flight;
-        if(flightState.seen[key]) return;
-        flightState.seen[key] = true;
-        addEvent({flight: row.flight, code, status:'landed', otherAirport: row.otherAirport});
-      });
-
-      depRows.forEach(row=>{
-        const code = codeForCallsign(row.flight);
-        if(!code) return;
-        if(!/\d{2}:\d{2}/.test(row.status)) return; // no actual time yet = hasn't departed
-        const key = 'dep:' + row.flight;
-        if(flightState.seen[key]) return;
-        flightState.seen[key] = true;
-        addEvent({flight: row.flight, code, status:'departed', otherAirport: row.otherAirport});
-      });
-
-      saveFlightState();
-      statusLine.innerHTML = `<b>●</b> Live from Lajes airport · last check ${timeStr(new Date())}`;
+        if(prev && prev.onGround === false && onGround === true){
+          addEvent({reg: ac.r || hex, flight: cs.trim(), code, status:'landed'});
+        } else if(prev && prev.onGround === true && onGround === false){
+          addEvent({reg: ac.r || hex, flight: cs.trim(), code, status:'departed'});
+        }
+      }
+      statusLine.innerHTML = `<b>●</b> Live via ${host} · last check ${timeStr(new Date())}${sawMatch?'':' · no tracked traffic in range'}`;
       $('boardBanner').innerHTML = '';
       ok = true;
     }catch(e){
       const nextDelayMin = Math.round(Math.min(BASE_POLL_MS * Math.pow(2, consecutiveFailures+1), MAX_POLL_MS) / 60000);
       statusLine.textContent = `Live check failed — retrying in ~${nextDelayMin} min`;
-      $('boardBanner').innerHTML = `<div class="banner warn">Couldn't reach the airport's flight board just now (${e.message}). This often means the free relay is temporarily rate-limiting requests — backing off automatically. You can still add flights manually in the SP Log tab.</div>`;
+      $('boardBanner').innerHTML = `<div class="banner warn">Couldn't reach live flight data just now (${e.message}). This often means the source is temporarily rate-limiting requests — backing off automatically. You can still add flights manually in the SP Log tab.</div>`;
     }
     btn.classList.remove('spin');
     return ok;
@@ -1025,20 +1015,23 @@
   async function addEvent(ev){
     ev.id = Date.now() + Math.random().toString(36).slice(2,7);
     ev.ts = new Date();
+    const route = await lookupRoute(ev.flight);
+    ev.route = route;
     boardEvents.unshift(ev);
     boardEvents = boardEvents.slice(0, 60);
     renderBoard();
 
     if(ev.status === 'landed'){
-      notify(`${ev.flight} landed at Lajes`, ev.otherAirport ? `from ${titleCaseAirport(ev.otherAirport)}` : 'origin unknown');
+      const fromTxt = route ? `from ${route.from}` : 'origin unknown';
+      notify(`${ev.reg} landed at Lajes`, `${ev.flight} — ${fromTxt}`);
     }
     if(ev.status === 'departed' && ev.code === 'SP'){
       const today = todayStr();
       const already = spTodayCandidates.find(c => c.flight === ev.flight && c.date === today);
       if(!already && getDutyInfo(new Date()).onDuty === true){
         spTodayCandidates.unshift({
-          id: ev.id, date: today, reg:'', flight: ev.flight,
-          route: ev.otherAirport ? titleCaseAirport(ev.otherAirport) : '', ts: Date.now()
+          id: ev.id, date: today, reg: ev.reg || '', flight: ev.flight,
+          route: route ? route.to : '', ts: Date.now()
         });
         saveCandidates();
         renderSpToday();
@@ -1059,11 +1052,11 @@
       return;
     }
     el.innerHTML = boardEvents.map(ev => {
-      const routeTxt = ev.otherAirport ? (ev.status==='landed' ? `from ${titleCaseAirport(ev.otherAirport)}` : `to ${titleCaseAirport(ev.otherAirport)}`) : 'route unknown';
+      const routeTxt = ev.route ? (ev.status==='landed' ? `from ${ev.route.from}` : `to ${ev.route.to}`) : 'route unknown';
       return `<div class="flap-row">
         <div class="flap-time">${timeStr(new Date(ev.ts))}</div>
         <div class="flap-main">
-          <span class="flap-reg">${ev.flight}</span>
+          <span class="flap-reg">${ev.reg}</span><span class="flap-flight">${ev.flight}</span>
           <div class="flap-route">${routeTxt}</div>
         </div>
         <div class="flap-status"><span class="pill ${ev.status}">${ev.status}</span></div>
@@ -1095,7 +1088,7 @@
         <div class="li-main">
           <span class="li-flight" style="margin-left:0;">${c.flight}</span>
           <div class="li-route">${c.route ? 'to ' + c.route : 'destination unknown'}</div>
-          <input type="text" class="reg-input" data-candidate="${c.id}" placeholder="Registration (optional)">
+          <input type="text" class="reg-input" data-candidate="${c.id}" value="${c.reg || ''}" placeholder="Registration (optional)">
         </div>
         <div class="li-time">${timeStr(new Date(c.ts))}</div>
       </div>
@@ -1300,6 +1293,15 @@
       btn.textContent = 'Saved ✓'; setTimeout(()=>btn.textContent=orig, 1200);
     });
 
+    $('saveCoverageBtn').addEventListener('click', ()=>{
+      settings.lat = parseFloat($('setLat').value) || settings.lat;
+      settings.lon = parseFloat($('setLon').value) || settings.lon;
+      settings.radius = parseInt($('setRadius').value,10) || settings.radius;
+      saveSettings();
+      const btn = $('saveCoverageBtn'); const orig = btn.textContent;
+      btn.textContent = 'Saved ✓'; setTimeout(()=>btn.textContent=orig, 1200);
+    });
+
     $('manAddBtn').addEventListener('click', ()=>{
       const reg = $('manReg').value.trim().toUpperCase();
       const flight = $('manFlight').value.trim().toUpperCase();
@@ -1349,6 +1351,9 @@
     $('notifyToggle').checked = !!settings.notify;
     $('liveToggleSetting').checked = !!settings.liveTracking;
     $('customRelayInput').value = settings.customRelay || '';
+    $('setLat').value = settings.lat;
+    $('setLon').value = settings.lon;
+    $('setRadius').value = settings.radius;
   }
 
   async function init(){
