@@ -442,6 +442,16 @@
     </div>
 
     <div class="panel">
+      <h2>Your own relay <span class="muted-tag">optional</span></h2>
+      <p class="hint">The airport site (and other sources) don't allow direct requests from apps like this, so Lajes Watch relays through a small helper. Public relays are free but flaky; if you've deployed the Cloudflare Worker relay I gave you, paste its address here and it'll be tried first, before the public fallbacks.</p>
+      <label class="field">
+        <span class="label-text">Worker URL</span>
+        <input type="text" id="customRelayInput" placeholder="https://lajes-relay.yourname.workers.dev">
+      </label>
+      <button class="btn secondary block" id="saveRelayBtn">Save</button>
+    </div>
+
+    <div class="panel">
       <h2>Data</h2>
       <button class="btn danger block" id="clearRosterBtn" style="margin-bottom:10px;">Clear uploaded roster</button>
       <button class="btn danger block" id="clearLogBtn">Clear inspection log</button>
@@ -480,7 +490,7 @@
   "use strict";
 
   const CODE_ICAO = {SP:"SAT", S4:"RZO", TAP:"TAP", TP:"TAP"};
-  const BUILD_ID = '2026-08-31-1'; // bumped each time this file changes — shown in Settings and console
+  const BUILD_ID = '2026-08-31-2'; // bumped each time this file changes — shown in Settings and console
 
   if(window.pdfjsLib){
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -493,7 +503,7 @@
     lat:38.7611, lon:-27.0908, radius:12,
     notifyBreaks:false,
     rosterIdentifier:'', roster:{}, rosterMonths:[], rosterPdfs:{},
-    vacationMode:false
+    vacationMode:false, customRelay:''
   };
   let log = []; // {id, date, reg, flight, route, loggedAt}
   let boardEvents = []; // {id, ts, flight, code, status:'landed'|'departed', otherAirport}
@@ -893,7 +903,14 @@
       lastErr = `HTTP ${res.status}`;
     }catch(e){ lastErr = (e && e.message) || 'network error'; }
 
-    for(const buildRelayUrl of CORS_RELAYS){
+    const relays = [];
+    if(settings.customRelay){
+      const base = settings.customRelay.trim().replace(/\/$/, '');
+      relays.push(u => `${base}?url=${encodeURIComponent(u)}`);
+    }
+    relays.push(...CORS_RELAYS);
+
+    for(const buildRelayUrl of relays){
       try{
         const res = await fetch(buildRelayUrl(url), {cache:'no-store'});
         if(!res.ok){ lastErr = `relay → HTTP ${res.status}`; continue; }
@@ -1276,6 +1293,13 @@
       saveSettings(); renderDuty();
     });
 
+    $('saveRelayBtn').addEventListener('click', ()=>{
+      settings.customRelay = $('customRelayInput').value.trim();
+      saveSettings();
+      const btn = $('saveRelayBtn'); const orig = btn.textContent;
+      btn.textContent = 'Saved ✓'; setTimeout(()=>btn.textContent=orig, 1200);
+    });
+
     $('manAddBtn').addEventListener('click', ()=>{
       const reg = $('manReg').value.trim().toUpperCase();
       const flight = $('manFlight').value.trim().toUpperCase();
@@ -1324,6 +1348,7 @@
     $('vacationToggle').checked = !!settings.vacationMode;
     $('notifyToggle').checked = !!settings.notify;
     $('liveToggleSetting').checked = !!settings.liveTracking;
+    $('customRelayInput').value = settings.customRelay || '';
   }
 
   async function init(){
