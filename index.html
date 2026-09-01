@@ -580,7 +580,7 @@
   "use strict";
 
   const CODE_ICAO = {SP:"SAT", S4:"RZO", TAP:"TAP", TP:"TAP"};
-  const BUILD_ID = '2026-08-31-4'; // bumped each time this file changes — shown in Settings and console
+  const BUILD_ID = '2026-08-31-5'; // bumped each time this file changes — shown in Settings and console
 
   if(window.pdfjsLib){
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -678,8 +678,11 @@
         return {onDuty:false, source:'roster', label: todayEntry.code==='F' ? 'Férias' : 'Off duty', entry:todayEntry};
       }
       const startMin = timeToMin(todayEntry.start);
-      const within = nowMin >= startMin; // end handled via yesterday-carry-over once past midnight
-      return {onDuty:within, source:'roster', label:`${todayEntry.code} ${todayEntry.start}–${todayEntry.end}`, entry:todayEntry};
+      let endMin = timeToMin(todayEntry.end);
+      if(todayEntry.overnight) endMin += 24*60; // e.g. 16:30 start, "01:00" end becomes 25:00 same-day
+      const within = nowMin >= startMin && nowMin <= endMin;
+      const label = within ? `${todayEntry.code} ${todayEntry.start}–${todayEntry.end}` : 'Off duty';
+      return {onDuty:within, source:'roster', label, entry:todayEntry};
     }
 
     return {onDuty:null, source:'none', label:'No schedule for today'};
@@ -737,13 +740,23 @@
     }
 
     // Off duty — look ahead in the roster for the next work day
+    const nowMinForLookahead = now.getHours()*60 + now.getMinutes();
     let next = null;
     for(let i=0; i<60; i++){
       const d = new Date(now); d.setDate(d.getDate()+i);
       const ds = dateStrOf(d);
       if(isVacation(ds)) continue;
       const entry = rosterEntryFor(ds);
-      if(entry && !entry.isOff){ next = {date: ds, entry}; break; }
+      if(entry && !entry.isOff){
+        if(i === 0){
+          // Today's own entry only counts as "next" if it hasn't already finished
+          let entryEndMin = timeToMin(entry.end);
+          if(entry.overnight) entryEndMin += 24*60;
+          if(nowMinForLookahead > entryEndMin) continue;
+        }
+        next = {date: ds, entry};
+        break;
+      }
     }
     if(next){
       const startDate = new Date(next.date+'T00:00:00');
