@@ -253,8 +253,51 @@
     display:flex; align-items:center; justify-content:space-between; gap:10px; padding:11px 13px;
     background:var(--panel-2); border:1px solid var(--border); border-radius:10px; margin-bottom:8px; font-size:13px;
   }
-  .pdf-link{font-family:var(--body); font-size:12.5px; color:var(--marine); font-weight:600; text-decoration:none;}
+  .pdf-link{font-family:var(--body); font-size:12.5px; color:var(--marine); font-weight:600; text-decoration:none; background:none; border:none; padding:0; cursor:pointer;}
   .pdf-link.muted{color:var(--muted); font-weight:400;}
+
+  .shift-hero{
+    background:linear-gradient(135deg, var(--board), var(--board-2));
+    color:#fff; border:none; padding:20px;
+  }
+  .shift-hero .hero-eyebrow{
+    font-family:var(--mono); font-size:11px; letter-spacing:0.1em; text-transform:uppercase;
+    color:var(--brass-glow); margin-bottom:6px;
+  }
+  .shift-hero .hero-big{
+    font-family:var(--display); font-size:26px; line-height:1.1; color:#fff;
+  }
+  .shift-hero .hero-sub{
+    font-family:var(--body); font-size:13px; color:rgba(255,255,255,0.72); margin-top:6px;
+  }
+
+  .icon-btn.small{width:30px; height:30px;}
+  .cal-month-label{font-family:var(--display); font-size:16px; margin-bottom:10px;}
+  .cal-grid{display:grid; grid-template-columns:repeat(7, 1fr); gap:5px;}
+  .cal-dow{text-align:center; font-family:var(--mono); font-size:9.5px; color:var(--muted); text-transform:uppercase; padding-bottom:4px;}
+  .cal-cell{
+    aspect-ratio:1; border-radius:8px; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    background:var(--panel-2); border:1px solid var(--border); font-family:var(--mono);
+  }
+  .cal-cell.empty{background:none; border:none;}
+  .cal-cell .cn{font-size:11px; color:var(--muted);}
+  .cal-cell .cc{font-size:9px; margin-top:1px; font-weight:700;}
+  .cal-cell.work{background:var(--brass-glow); border-color:var(--brass);}
+  .cal-cell.work .cn, .cal-cell.work .cc{color:#5A3A0A;}
+  .cal-cell.off{background:var(--panel-2);}
+  .cal-cell.vac{background:var(--marine-dim); border-color:var(--marine);}
+  .cal-cell.vac .cn, .cal-cell.vac .cc{color:var(--marine);}
+  .cal-cell.today{outline:2px solid var(--ink); outline-offset:1px;}
+  .cal-legend{display:flex; gap:14px; flex-wrap:wrap; margin-top:12px; font-family:var(--body); font-size:11.5px; color:var(--muted);}
+  .cal-legend .dot{display:inline-block; width:9px; height:9px; border-radius:3px; margin-right:5px; vertical-align:middle;}
+  .cal-legend .dot.work{background:var(--brass-glow); border:1px solid var(--brass);}
+  .cal-legend .dot.off{background:var(--panel-2); border:1px solid var(--border);}
+  .cal-legend .dot.vac{background:var(--marine-dim); border:1px solid var(--marine);}
+  .cal-legend .dot.today{background:none; border:2px solid var(--ink);}
+  .stat-row{display:flex; gap:0; margin-top:16px; border-top:1px solid var(--border); padding-top:14px;}
+  .stat-row .stat{flex:1; text-align:center;}
+  .stat-row .stat .sv{font-family:var(--display); font-size:22px; color:var(--ink);}
+  .stat-row .stat .sl{font-family:var(--mono); font-size:9.5px; color:var(--muted); text-transform:uppercase; letter-spacing:0.05em; margin-top:2px;}
 
   footer.about{font-size:12px; color:var(--muted); line-height:1.6; padding:4px 4px 20px;}
   footer.about a{color:var(--marine); font-weight:600; text-decoration:none;}
@@ -275,6 +318,8 @@
 
   <!-- ================= BOARD ================= -->
   <section class="view active" id="view-board">
+    <div class="panel shift-hero" id="shiftHero"></div>
+
     <div id="boardBanner"></div>
 
     <div class="panel">
@@ -346,6 +391,29 @@
       <div id="rosterLoadedList"></div>
     </div>
 
+    <div class="panel" id="calendarPanel" style="display:none;">
+      <div class="row-between" style="margin-bottom:10px;">
+        <h2 style="margin:0;">This month</h2>
+        <div style="display:flex; gap:4px;">
+          <button class="icon-btn small" id="calPrevBtn" title="Previous month">
+            <svg viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+          <button class="icon-btn small" id="calNextBtn" title="Next month">
+            <svg viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
+        </div>
+      </div>
+      <div id="calMonthLabel" class="cal-month-label"></div>
+      <div class="cal-grid" id="calGrid"></div>
+      <div class="cal-legend">
+        <span><i class="dot work"></i>Work</span>
+        <span><i class="dot off"></i>Off</span>
+        <span><i class="dot vac"></i>Vacation</span>
+        <span><i class="dot today"></i>Today</span>
+      </div>
+      <div class="stat-row" id="calStats"></div>
+    </div>
+
     <div class="panel">
       <div class="toggle-row" style="padding:2px 0; border-bottom:none;">
         <div>
@@ -402,7 +470,10 @@
     <div class="panel">
       <div class="row-between" style="margin-bottom:4px;">
         <h2 style="margin:0;">Inspection log</h2>
-        <button class="btn ghost" id="copyLogBtn">Copy for company software</button>
+        <div style="display:flex; gap:12px;">
+          <button class="btn ghost" id="downloadLogBtn">Download CSV</button>
+          <button class="btn ghost" id="copyLogBtn">Copy for company software</button>
+        </div>
       </div>
       <p class="hint">Grouped by month. Tick <b>AMOS</b> once you've entered a check into the company software — it removes it from this list, so what's left is always what's still outstanding.</p>
       <div id="logGroups"></div>
@@ -509,7 +580,7 @@
   "use strict";
 
   const CODE_ICAO = {SP:"SAT", S4:"RZO", TAP:"TAP", TP:"TAP"};
-  const BUILD_ID = '2026-08-31-3'; // bumped each time this file changes — shown in Settings and console
+  const BUILD_ID = '2026-08-31-4'; // bumped each time this file changes — shown in Settings and console
 
   if(window.pdfjsLib){
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -626,6 +697,66 @@
     } else {
       badge.textContent = info.label;
       badge.className = 'duty-badge off';
+    }
+    renderShiftHero();
+  }
+
+  function formatDuration(mins){
+    if(mins < 0) mins = 0;
+    const h = Math.floor(mins/60), m = mins%60;
+    if(h <= 0) return `${m}m`;
+    if(m === 0) return `${h}h`;
+    return `${h}h ${m}m`;
+  }
+
+  function renderShiftHero(){
+    const el = $('shiftHero');
+    if(!el) return;
+    const now = new Date();
+    const today = dateStrOf(now);
+    const info = getDutyInfo(now);
+
+    if(info.source === 'vacation'){
+      el.innerHTML = `<div class="hero-eyebrow">Today</div><div class="hero-big">On vacation</div><div class="hero-sub">Alerts and break reminders are paused.</div>`;
+      return;
+    }
+
+    if(info.onDuty === true && info.entry){
+      const nowMin = now.getHours()*60 + now.getMinutes();
+      let endMin = timeToMin(info.entry.end);
+      if(info.entry.overnight) endMin += 24*60;
+      let remain = endMin - nowMin;
+      if(remain < 0) remain += 24*60;
+      const breakTxt = info.entry.breakStart ? ` · Break ${info.entry.breakStart}–${info.entry.breakEnd}` : '';
+      el.innerHTML = `
+        <div class="hero-eyebrow">On duty · ${info.entry.code}</div>
+        <div class="hero-big">${info.entry.start} – ${info.entry.end}</div>
+        <div class="hero-sub">Ends in ${formatDuration(remain)}${breakTxt}</div>
+      `;
+      return;
+    }
+
+    // Off duty — look ahead in the roster for the next work day
+    let next = null;
+    for(let i=0; i<60; i++){
+      const d = new Date(now); d.setDate(d.getDate()+i);
+      const ds = dateStrOf(d);
+      if(isVacation(ds)) continue;
+      const entry = rosterEntryFor(ds);
+      if(entry && !entry.isOff){ next = {date: ds, entry}; break; }
+    }
+    if(next){
+      const startDate = new Date(next.date+'T00:00:00');
+      const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const dayDiff = Math.round((startDate - todayMidnight) / 86400000);
+      const dayLabel = dayDiff===0 ? 'today' : dayDiff===1 ? 'tomorrow' : startDate.toLocaleDateString(undefined,{weekday:'long', day:'numeric', month:'short'});
+      el.innerHTML = `
+        <div class="hero-eyebrow">Off duty</div>
+        <div class="hero-big">Next: ${next.entry.code} ${next.entry.start}</div>
+        <div class="hero-sub">${dayLabel}</div>
+      `;
+    } else {
+      el.innerHTML = `<div class="hero-eyebrow">Off duty</div><div class="hero-big">No upcoming shift found</div><div class="hero-sub">Upload next month's roster once it's published.</div>`;
     }
   }
 
@@ -828,13 +959,40 @@
     if(!settings.rosterMonths.includes(monthKey)) settings.rosterMonths.push(monthKey);
     settings.rosterMonths.sort();
     settings.rosterPdfs = settings.rosterPdfs || {};
-    if(pdfDataUrl && pdfDataUrl.length < 4_000_000){
-      settings.rosterPdfs[monthKey] = pdfDataUrl;
+    // Store the PDF itself in its own key, isolated from the main settings blob — a large PDF
+    // hitting the storage quota should never be able to silently break saving everything else.
+    let pdfSaved = false;
+    if(pdfDataUrl){
+      try{ localStorage.setItem('lw-roster-pdf-' + monthKey, pdfDataUrl); pdfSaved = true; }
+      catch(e){ pdfSaved = false; }
     }
+    settings.rosterPdfs[monthKey] = pdfSaved;
     saveSettings();
     parsedRosterPreview = null;
     $('rosterStatus').innerHTML = `<div class="banner info">Saved ${MONTH_NAMES[month-1]} ${year} to your schedule.</div>`;
-    renderRosterPreview(); renderRosterLoaded(); renderDuty();
+    renderRosterPreview(); renderRosterLoaded(); renderCalendar(); renderDuty();
+  }
+
+  function viewRosterPdf(monthKey){
+    const dataUrl = localStorage.getItem('lw-roster-pdf-' + monthKey);
+    if(!dataUrl) return;
+    try{
+      const comma = dataUrl.indexOf(',');
+      const meta = dataUrl.slice(5, comma); // "application/pdf;base64"
+      const base64 = dataUrl.slice(comma + 1);
+      const mime = meta.split(';')[0] || 'application/pdf';
+      const byteChars = atob(base64);
+      const byteNumbers = new Array(byteChars.length);
+      for(let i=0; i<byteChars.length; i++){ byteNumbers[i] = byteChars.charCodeAt(i); }
+      const blob = new Blob([new Uint8Array(byteNumbers)], {type: mime});
+      const blobUrl = URL.createObjectURL(blob);
+      // Deliberately synchronous, no await before this — an async gap here loses the
+      // "triggered by a real tap" status and Safari/Chrome silently block the popup.
+      window.open(blobUrl, '_blank');
+      setTimeout(()=> URL.revokeObjectURL(blobUrl), 60000);
+    }catch(e){
+      alert("Couldn't open the saved PDF.");
+    }
   }
 
   function renderRosterLoaded(){
@@ -844,13 +1002,79 @@
     panel.style.display='block';
     $('rosterLoadedList').innerHTML = months.map(mk=>{
       const [y,m] = mk.split('-');
-      const pdf = (settings.rosterPdfs || {})[mk];
-      const viewLink = pdf
-        ? `<a href="${pdf}" target="_blank" rel="noopener" class="pdf-link">View PDF</a>`
+      const hasPdf = (settings.rosterPdfs || {})[mk];
+      const viewLink = hasPdf
+        ? `<button class="pdf-link" data-pdf-month="${mk}">View PDF</button>`
         : `<span class="pdf-link muted">No copy saved</span>`;
       return `<div class="roster-loaded-chip"><span>${MONTH_NAMES[parseInt(m,10)-1]} ${y}</span>${viewLink}</div>`;
     }).join('');
+    $('rosterLoadedList').querySelectorAll('[data-pdf-month]').forEach(btn=>{
+      btn.addEventListener('click', ()=> viewRosterPdf(btn.dataset.pdfMonth));
+    });
   }
+
+  let calViewDate = new Date();
+
+  function computeMonthStats(year, month){
+    const daysInMonth = new Date(year, month, 0).getDate();
+    let workDays=0, offDays=0, vacDays=0, totalMinutes=0;
+    for(let d=1; d<=daysInMonth; d++){
+      const ds = year + '-' + pad(month) + '-' + pad(d);
+      if(isVacation(ds)){ vacDays++; continue; }
+      const entry = rosterEntryFor(ds);
+      if(entry && !entry.isOff){
+        workDays++;
+        let mins = timeToMin(entry.end) - timeToMin(entry.start);
+        if(entry.overnight) mins += 24*60;
+        totalMinutes += mins;
+      } else if(entry){
+        offDays++;
+      }
+    }
+    return {workDays, offDays, vacDays, totalHours: totalMinutes/60};
+  }
+
+  function renderCalendar(){
+    const panel = $('calendarPanel');
+    if(!panel) return;
+    const hasAnyRoster = settings.rosterMonths && settings.rosterMonths.length > 0;
+    if(!hasAnyRoster){ panel.style.display='none'; return; }
+    panel.style.display='block';
+
+    const year = calViewDate.getFullYear();
+    const month = calViewDate.getMonth() + 1;
+    $('calMonthLabel').textContent = `${MONTH_NAMES[month-1]} ${year}`;
+
+    const firstDow = new Date(year, month-1, 1).getDay();
+    const daysInMonth = new Date(year, month, 0).getDate();
+    const todayD = todayStr();
+    const dowLabels = ['S','M','T','W','T','F','S'];
+
+    let html = dowLabels.map(l => `<div class="cal-dow">${l}</div>`).join('');
+    for(let i=0; i<firstDow; i++){ html += `<div class="cal-cell empty"></div>`; }
+    for(let d=1; d<=daysInMonth; d++){
+      const ds = year + '-' + pad(month) + '-' + pad(d);
+      let cls = 'cal-cell', code = '';
+      if(isVacation(ds)){ cls += ' vac'; code = 'VAC'; }
+      else{
+        const entry = rosterEntryFor(ds);
+        if(entry && !entry.isOff){ cls += ' work'; code = entry.code; }
+        else if(entry){ cls += ' off'; }
+      }
+      if(ds === todayD) cls += ' today';
+      html += `<div class="${cls}"><div class="cn">${d}</div>${code ? `<div class="cc">${code}</div>` : ''}</div>`;
+    }
+    $('calGrid').innerHTML = html;
+
+    const stats = computeMonthStats(year, month);
+    $('calStats').innerHTML = `
+      <div class="stat"><div class="sv">${stats.workDays}</div><div class="sl">Work days</div></div>
+      <div class="stat"><div class="sv">${Math.round(stats.totalHours)}</div><div class="sl">Hours</div></div>
+      <div class="stat"><div class="sv">${stats.offDays}</div><div class="sl">Off days</div></div>
+      <div class="stat"><div class="sv">${stats.vacDays}</div><div class="sl">Vacation</div></div>
+    `;
+  }
+
 
 
   function notify(title, body){
@@ -1165,6 +1389,27 @@
     });
   }
 
+  function csvEscape(v){
+    const s = String(v == null ? '' : v);
+    return /[",\n]/.test(s) ? '"' + s.replace(/"/g,'""') + '"' : s;
+  }
+
+  function downloadLogCsv(){
+    if(log.length === 0){ alert('Nothing logged yet.'); return; }
+    const header = ['Date','Registration','Flight','Destination'];
+    const rows = log.map(it => [it.date, it.reg, it.flight, it.route || '']);
+    const csv = [header, ...rows].map(r => r.map(csvEscape).join(',')).join('\r\n');
+    const blob = new Blob([csv], {type:'text/csv;charset=utf-8'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `lajes-watch-inspections-${todayStr()}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(()=> URL.revokeObjectURL(url), 30000);
+  }
+
   /* ---------------- RENDER: SETTINGS ---------------- */
   function renderCodeChips(){
     $('codeChips').innerHTML = settings.codes.map(c => `
@@ -1276,14 +1521,24 @@
 
     $('clearRosterBtn').addEventListener('click', ()=>{
       if(confirm('Remove every uploaded month from your schedule? This cannot be undone.')){
+        (settings.rosterMonths || []).forEach(mk => {
+          try{ localStorage.removeItem('lw-roster-pdf-' + mk); }catch(e){}
+        });
         settings.roster = {}; settings.rosterMonths = []; settings.rosterPdfs = {};
-        saveSettings(); renderRosterLoaded(); renderDuty();
+        saveSettings(); renderRosterLoaded(); renderCalendar(); renderDuty();
       }
     });
 
     $('vacationToggle').addEventListener('change', (e)=>{
       settings.vacationMode = e.target.checked;
-      saveSettings(); renderDuty();
+      saveSettings(); renderDuty(); renderCalendar();
+    });
+
+    $('calPrevBtn').addEventListener('click', ()=>{
+      calViewDate.setMonth(calViewDate.getMonth()-1); renderCalendar();
+    });
+    $('calNextBtn').addEventListener('click', ()=>{
+      calViewDate.setMonth(calViewDate.getMonth()+1); renderCalendar();
     });
 
     $('saveRelayBtn').addEventListener('click', ()=>{
@@ -1313,6 +1568,7 @@
     });
 
     $('copyLogBtn').addEventListener('click', copyLog);
+    $('downloadLogBtn').addEventListener('click', downloadLogCsv);
 
     $('notifyBreaksToggle').addEventListener('change', (e)=>{
       settings.notifyBreaks = e.target.checked;
@@ -1361,7 +1617,7 @@
     wireTabs(); wireForms();
     applySettingsToForm();
     renderDuty(); renderCodeChips();
-    renderRosterLoaded();
+    renderRosterLoaded(); renderCalendar();
     renderBoard(); renderSpToday(); renderLog();
     tickClock(); setInterval(tickClock, 1000);
     setInterval(()=>{ renderDuty(); checkBreaks(); }, 60000);
