@@ -468,7 +468,7 @@
         <h2 style="margin:0;">SP departures today</h2>
         <span class="badge-count" id="spTodayCount">0</span>
       </div>
-      <p class="hint">Detected while you're on shift. Tap a flight once you've done its transit check — it moves into your inspection log below.</p>
+      <p class="hint">Populated by the Daily tab's check (the reliable one) and, when it catches a live transition, the Board tab too. Tap a flight once you've done its transit check — it moves into your inspection log below.</p>
       <div id="spTodayList"></div>
     </div>
 
@@ -516,7 +516,7 @@
           <svg viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg>
         </button>
       </div>
-      <p class="hint">One check, timed to run automatically about an hour before your shift ends — far less likely to hit a rate limit than continuous live tracking. Tap the refresh icon to run it manually any time.</p>
+      <p class="hint">One check, timed to run automatically about an hour before your shift ends — far less likely to hit a rate limit than continuous live tracking. Any SP flights found get added straight to your SP Log. Tap the refresh icon to run it manually any time.</p>
       <div class="live-status" id="dailyStatusLine">Not checked yet today</div>
       <div id="dailyBanner"></div>
       <div class="board" id="dailyList" style="margin-top:10px;">
@@ -642,7 +642,7 @@
   "use strict";
 
   const CODE_ICAO = {SP:"SAT", S4:"RZO", TAP:"TAP", TP:"TAP"};
-  const BUILD_ID = '2026-08-31-7'; // bumped each time this file changes — shown in Settings and console
+  const BUILD_ID = '2026-08-31-8'; // bumped each time this file changes — shown in Settings and console
 
   if(window.pdfjsLib){
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -1348,10 +1348,28 @@
       dailyResults = {ts: Date.now(), arrivals, host};
       saveDailyResults();
       renderDailyList();
+
+      // Feed any SP-coded aircraft straight into the SP Log candidates — this check succeeding
+      // is the reliable moment to catch them, rather than depending on catching a live transition.
+      const today = todayStr();
+      let newSpCount = 0;
+      arrivals.filter(a => a.code === 'SP').forEach(a => {
+        const already = spTodayCandidates.find(c => c.flight === a.flight && c.date === today);
+        if(!already){
+          spTodayCandidates.unshift({
+            id: Date.now() + Math.random().toString(36).slice(2,7),
+            date: today, reg: a.reg || '', flight: a.flight,
+            route: a.route ? a.route.to : '', ts: Date.now()
+          });
+          newSpCount++;
+        }
+      });
+      if(newSpCount > 0){ saveCandidates(); renderSpToday(); }
+
       statusLine.innerHTML = `<b>●</b> Checked via ${host} · ${timeStr(new Date())}`;
       if(auto){
         const msg = arrivals.length > 0
-          ? `${arrivals.length} tracked flight${arrivals.length===1?'':'s'} on the ground — check the Daily tab before you leave.`
+          ? `${arrivals.length} tracked flight${arrivals.length===1?'':'s'} on the ground${newSpCount>0 ? `, ${newSpCount} added to SP Log` : ''} — check before you leave.`
           : `No tracked flights on the ground right now — check the Daily tab before you leave.`;
         notify('Pre-shift arrivals check', msg);
       }
