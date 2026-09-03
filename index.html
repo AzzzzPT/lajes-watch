@@ -299,6 +299,31 @@
   .stat-row .stat .sv{font-family:var(--display); font-size:22px; color:var(--ink);}
   .stat-row .stat .sl{font-family:var(--mono); font-size:9.5px; color:var(--muted); text-transform:uppercase; letter-spacing:0.05em; margin-top:2px;}
 
+  .day-modal-backdrop{
+    position:fixed; inset:0; background:rgba(20,16,10,0.55); z-index:200;
+    display:none; align-items:center; justify-content:center; padding:20px;
+    -webkit-backdrop-filter:blur(2px); backdrop-filter:blur(2px);
+  }
+  .day-modal-backdrop.show{display:flex;}
+  .day-modal{
+    background:var(--panel); border-radius:18px; padding:22px 20px; width:100%; max-width:300px;
+    box-shadow:0 20px 50px rgba(0,0,0,0.35); position:relative; text-align:center;
+    animation:dayModalIn .18s ease;
+  }
+  @keyframes dayModalIn{ from{opacity:0; transform:scale(0.94) translateY(6px);} to{opacity:1; transform:scale(1) translateY(0);} }
+  .day-modal-close{
+    position:absolute; top:12px; right:12px; background:var(--panel-2); border:1px solid var(--border);
+    width:28px; height:28px; border-radius:50%; color:var(--muted); font-size:13px; cursor:pointer;
+  }
+  .dm-date{font-family:var(--mono); font-size:11.5px; color:var(--muted); text-transform:uppercase; letter-spacing:0.05em; margin-bottom:10px;}
+  .dm-code{font-family:var(--display); font-size:30px; margin-bottom:6px;}
+  .dm-code.work{color:var(--ink);}
+  .dm-code.off{color:var(--muted);}
+  .dm-code.vac{color:var(--marine);}
+  .dm-hours{font-family:var(--mono); font-size:17px; color:var(--ink); font-weight:600;}
+  .dm-break{font-family:var(--body); font-size:13px; color:var(--muted); margin-top:8px;}
+  .dm-sub{font-family:var(--body); font-size:13px; color:var(--muted); margin-top:4px;}
+
   footer.about{font-size:12px; color:var(--muted); line-height:1.6; padding:4px 4px 20px;}
   footer.about a{color:var(--marine); font-weight:600; text-decoration:none;}
 </style>
@@ -480,6 +505,32 @@
     </div>
   </section>
 
+  <!-- ================= DAILY ================= -->
+  <section class="view" id="view-daily">
+    <div class="panel shift-hero" id="dailyHero"></div>
+
+    <div class="panel">
+      <div class="row-between" style="margin-bottom:6px;">
+        <h2 style="margin:0;">Pre-shift arrivals check</h2>
+        <button class="icon-btn" id="dailyCheckBtn" title="Check now">
+          <svg viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg>
+        </button>
+      </div>
+      <p class="hint">One check, timed to run automatically about an hour before your shift ends — far less likely to hit a rate limit than continuous live tracking. Tap the refresh icon to run it manually any time.</p>
+      <div class="live-status" id="dailyStatusLine">Not checked yet today</div>
+      <div id="dailyBanner"></div>
+      <div class="board" id="dailyList" style="margin-top:10px;">
+        <div class="board-head">
+          <span>Flight</span><span>Aircraft</span><span style="text-align:right;">Status</span>
+        </div>
+        <div class="empty-board">
+          <svg viewBox="0 0 24 24" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 22h20"/><path d="M6.36 17.4 4 17l-2-4 1.1-.55a2 2 0 0 1 1.8 0l.9.45 2-1-3-6 1.5-.5 4.5 5 5-1.5c1.7-.5 2.7.5 2.7 1.5s-1 2-2.7 1.5l-5 1.5 1.5 6-1.5.5-3-4-1.1.55a2 2 0 0 1-1.8 0Z"/></svg>
+          No check run yet today. Tap the refresh icon above, or wait for the automatic pre-shift check.
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- ================= SETTINGS ================= -->
   <section class="view" id="view-settings">
     <div class="panel">
@@ -569,18 +620,29 @@
     <svg viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
     SP Log
   </button>
+  <button data-view="daily">
+    <svg viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/><path d="M8 14l2.5 2.5L16 11"/></svg>
+    Daily
+  </button>
   <button data-view="settings">
     <svg viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
     Settings
   </button>
 </nav>
 
+<div class="day-modal-backdrop" id="dayModalBackdrop">
+  <div class="day-modal">
+    <button class="day-modal-close" id="dayModalClose">✕</button>
+    <div id="dayModalBody"></div>
+  </div>
+</div>
+
 <script>
 (function(){
   "use strict";
 
   const CODE_ICAO = {SP:"SAT", S4:"RZO", TAP:"TAP", TP:"TAP"};
-  const BUILD_ID = '2026-08-31-5'; // bumped each time this file changes — shown in Settings and console
+  const BUILD_ID = '2026-08-31-7'; // bumped each time this file changes — shown in Settings and console
 
   if(window.pdfjsLib){
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -601,6 +663,8 @@
   let breakFired = {}; // "YYYY-MM-DD-key" -> true, so each break alert fires once per day
   let pollTimer = null;
   let parsedRosterPreview = null; // {monthKey, entries} awaiting confirmation
+  let dailyResults = null; // {ts, arrivals:[{reg,flight,code,route}], host}
+  let dailyFired = {}; // "YYYY-MM-DD" -> true, so the automatic pre-shift check only runs once per day
 
   const $ = (id) => document.getElementById(id);
   const pad = n => String(n).padStart(2,'0');
@@ -628,6 +692,14 @@
       const b = localStorage.getItem('lw-break-fired');
       if(b) breakFired = JSON.parse(b);
     }catch(e){}
+    try{
+      const dr = localStorage.getItem('lw-daily-results');
+      if(dr) dailyResults = JSON.parse(dr);
+    }catch(e){}
+    try{
+      const df = localStorage.getItem('lw-daily-fired');
+      if(df) dailyFired = JSON.parse(df);
+    }catch(e){}
   }
   async function saveSettings(){
     try{ localStorage.setItem('lw-settings', JSON.stringify(settings)); }catch(e){}
@@ -640,6 +712,12 @@
   }
   function saveBreakFired(){
     try{ localStorage.setItem('lw-break-fired', JSON.stringify(breakFired)); }catch(e){}
+  }
+  function saveDailyResults(){
+    try{ localStorage.setItem('lw-daily-results', JSON.stringify(dailyResults)); }catch(e){}
+  }
+  function saveDailyFired(){
+    try{ localStorage.setItem('lw-daily-fired', JSON.stringify(dailyFired)); }catch(e){}
   }
 
   /* ---------------- SCHEDULE ---------------- */
@@ -668,7 +746,9 @@
     if(yestEntry && !yestEntry.isOff && yestEntry.overnight){
       const endMin = timeToMin(yestEntry.end);
       if(nowMin < endMin){
-        return {onDuty:true, source:'roster', label:`${yestEntry.code} ${yestEntry.start}–${yestEntry.end}`, entry:yestEntry};
+        const shiftEndDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+        shiftEndDate.setMinutes(endMin); // "today" is already the day this shift's end time falls on
+        return {onDuty:true, source:'roster', label:`${yestEntry.code} ${yestEntry.start}–${yestEntry.end}`, entry:yestEntry, shiftEndDate};
       }
     }
 
@@ -682,7 +762,12 @@
       if(todayEntry.overnight) endMin += 24*60; // e.g. 16:30 start, "01:00" end becomes 25:00 same-day
       const within = nowMin >= startMin && nowMin <= endMin;
       const label = within ? `${todayEntry.code} ${todayEntry.start}–${todayEntry.end}` : 'Off duty';
-      return {onDuty:within, source:'roster', label, entry:todayEntry};
+      let shiftEndDate = null;
+      if(within){
+        shiftEndDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+        shiftEndDate.setMinutes(endMin); // setMinutes rolls over into the next day correctly for >1440
+      }
+      return {onDuty:within, source:'roster', label, entry:todayEntry, shiftEndDate};
     }
 
     return {onDuty:null, source:'none', label:'No schedule for today'};
@@ -702,6 +787,7 @@
       badge.className = 'duty-badge off';
     }
     renderShiftHero();
+    renderDailyHero();
   }
 
   function formatDuration(mins){
@@ -724,12 +810,8 @@
       return;
     }
 
-    if(info.onDuty === true && info.entry){
-      const nowMin = now.getHours()*60 + now.getMinutes();
-      let endMin = timeToMin(info.entry.end);
-      if(info.entry.overnight) endMin += 24*60;
-      let remain = endMin - nowMin;
-      if(remain < 0) remain += 24*60;
+    if(info.onDuty === true && info.entry && info.shiftEndDate){
+      const remain = Math.round((info.shiftEndDate - now) / 60000);
       const breakTxt = info.entry.breakStart ? ` · Break ${info.entry.breakStart}–${info.entry.breakEnd}` : '';
       el.innerHTML = `
         <div class="hero-eyebrow">On duty · ${info.entry.code}</div>
@@ -1075,9 +1157,12 @@
         else if(entry){ cls += ' off'; }
       }
       if(ds === todayD) cls += ' today';
-      html += `<div class="${cls}"><div class="cn">${d}</div>${code ? `<div class="cc">${code}</div>` : ''}</div>`;
+      html += `<div class="${cls}" data-date="${ds}"><div class="cn">${d}</div>${code ? `<div class="cc">${code}</div>` : ''}</div>`;
     }
     $('calGrid').innerHTML = html;
+    $('calGrid').querySelectorAll('[data-date]').forEach(cell=>{
+      cell.addEventListener('click', ()=> showDayPreview(cell.dataset.date));
+    });
 
     const stats = computeMonthStats(year, month);
     $('calStats').innerHTML = `
@@ -1086,6 +1171,32 @@
       <div class="stat"><div class="sv">${stats.offDays}</div><div class="sl">Off days</div></div>
       <div class="stat"><div class="sv">${stats.vacDays}</div><div class="sl">Vacation</div></div>
     `;
+  }
+
+  function showDayPreview(dateStr){
+    const d = new Date(dateStr + 'T00:00:00');
+    const dayLabel = d.toLocaleDateString(undefined, {weekday:'long', day:'numeric', month:'long'});
+    const vac = isVacation(dateStr);
+    const entry = rosterEntryFor(dateStr);
+
+    let body;
+    if(vac){
+      body = `<div class="dm-code vac">Vacation</div><div class="dm-sub">Vacation mode covers this day — no notifications.</div>`;
+    } else if(!entry || entry.isOff){
+      const isFerias = entry && entry.code === 'F';
+      body = `<div class="dm-code off">${isFerias ? 'Férias' : 'Off duty'}</div><div class="dm-sub">Rest day — no shift scheduled.</div>`;
+    } else {
+      const breakTxt = entry.breakStart ? `<div class="dm-break">Break ${entry.breakStart} – ${entry.breakEnd}</div>` : '';
+      const overnightNote = entry.overnight ? `<div class="dm-sub">Crosses into the next day</div>` : '';
+      body = `<div class="dm-code work">${entry.code}</div><div class="dm-hours">${entry.start} – ${entry.end}</div>${breakTxt}${overnightNote}`;
+    }
+
+    $('dayModalBody').innerHTML = `<div class="dm-date">${dayLabel}</div>${body}`;
+    $('dayModalBackdrop').classList.add('show');
+  }
+
+  function closeDayModal(){
+    $('dayModalBackdrop').classList.remove('show');
   }
 
 
@@ -1200,6 +1311,112 @@
       }
     }catch(e){ /* route info is a nice-to-have, fail silently */ }
     return null;
+  }
+
+  /* ---------------- DAILY PRE-SHIFT ARRIVALS CHECK ---------------- */
+  // One single check, timed ~1 hour before shift end, instead of continuous polling —
+  // far less likely to hit a free relay's rate limit than the always-on Board tab.
+  async function runDailyCheck(auto){
+    const statusLine = $('dailyStatusLine');
+    const btn = $('dailyCheckBtn');
+    if(btn) btn.classList.add('spin');
+    $('dailyBanner').innerHTML = '';
+
+    if(location.protocol === 'file:'){
+      statusLine.textContent = 'Unavailable on a local file';
+      $('dailyBanner').innerHTML = `<div class="banner warn">This page needs to be hosted at a real web address to reach the internet — see the Board tab for details.</div>`;
+      if(btn) btn.classList.remove('spin');
+      return;
+    }
+
+    try{
+      const {data, host} = await fetchAircraftNearby();
+      const list = data.ac || data.aircraft || [];
+      const arrivals = [];
+      for(const ac of list){
+        const cs = ac.flight || '';
+        const code = codeForCallsign(cs);
+        if(!code) continue;
+        const onGround = ac.alt_baro === 'ground' || (typeof ac.alt_baro === 'number' && ac.alt_baro < 500 && (ac.gs||0) < 60);
+        if(!onGround) continue;
+        arrivals.push({reg: ac.r || ac.hex, flight: cs.trim(), code, route: null});
+      }
+      // Enrich with route one at a time, so this doesn't hammer the relay with a burst of requests
+      for(const a of arrivals){
+        a.route = await lookupRoute(a.flight);
+      }
+      dailyResults = {ts: Date.now(), arrivals, host};
+      saveDailyResults();
+      renderDailyList();
+      statusLine.innerHTML = `<b>●</b> Checked via ${host} · ${timeStr(new Date())}`;
+      if(auto){
+        const msg = arrivals.length > 0
+          ? `${arrivals.length} tracked flight${arrivals.length===1?'':'s'} on the ground — check the Daily tab before you leave.`
+          : `No tracked flights on the ground right now — check the Daily tab before you leave.`;
+        notify('Pre-shift arrivals check', msg);
+      }
+    }catch(e){
+      statusLine.textContent = 'Check failed';
+      $('dailyBanner').innerHTML = `<div class="banner warn">Couldn't reach live flight data (${e.message}). Try again, or check manually before you leave.</div>`;
+    }
+    if(btn) btn.classList.remove('spin');
+  }
+
+  function renderDailyList(){
+    const el = $('dailyList');
+    if(!el) return;
+    if(!dailyResults || dailyResults.arrivals.length === 0){
+      const msg = dailyResults ? 'No tracked flights were on the ground at last check.' : 'No check run yet today. Tap the refresh icon above, or wait for the automatic pre-shift check.';
+      el.innerHTML = `<div class="board-head"><span>Flight</span><span>Aircraft</span><span style="text-align:right;">Status</span></div>
+        <div class="empty-board">
+          <svg viewBox="0 0 24 24" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 22h20"/><path d="M6.36 17.4 4 17l-2-4 1.1-.55a2 2 0 0 1 1.8 0l.9.45 2-1-3-6 1.5-.5 4.5 5 5-1.5c1.7-.5 2.7.5 2.7 1.5s-1 2-2.7 1.5l-5 1.5 1.5 6-1.5.5-3-4-1.1.55a2 2 0 0 1-1.8 0Z"/></svg>
+          ${msg}
+        </div>`;
+      return;
+    }
+    const rows = dailyResults.arrivals.map(a => {
+      const routeTxt = a.route ? `from ${a.route.from}` : 'origin unknown';
+      return `<div class="flap-row">
+        <div class="flap-time">${a.flight}</div>
+        <div class="flap-main">
+          <span class="flap-reg">${a.reg}</span>
+          <div class="flap-route">${routeTxt}</div>
+        </div>
+        <div class="flap-status"><span class="pill landed">On ground</span></div>
+      </div>`;
+    }).join('');
+    el.innerHTML = `<div class="board-head"><span>Flight</span><span>Aircraft</span><span style="text-align:right;">Status</span></div>${rows}`;
+  }
+
+  function renderDailyHero(){
+    const el = $('dailyHero');
+    if(!el) return;
+    const now = new Date();
+    const info = getDutyInfo(now);
+    if(info.onDuty === true && info.entry && info.shiftEndDate){
+      const remain = Math.round((info.shiftEndDate - now) / 60000);
+      const triggerAt = remain - 60;
+      const sub = triggerAt > 0
+        ? `Automatic check fires in ${formatDuration(triggerAt)}, once your shift has ${formatDuration(60)} left`
+        : dailyFired[todayStr()] ? `Already checked today` : `Due any moment now`;
+      el.innerHTML = `<div class="hero-eyebrow">Pre-shift check</div><div class="hero-big">${formatDuration(Math.max(remain,0))} left on shift</div><div class="hero-sub">${sub}</div>`;
+    } else {
+      el.innerHTML = `<div class="hero-eyebrow">Pre-shift check</div><div class="hero-big">Not on shift</div><div class="hero-sub">The automatic check only runs while you're on duty, about an hour before it ends.</div>`;
+    }
+  }
+
+  function checkDailyAutoTrigger(){
+    const now = new Date();
+    const today = todayStr();
+    if(dailyFired[today]) return;
+    const info = getDutyInfo(now);
+    if(info.onDuty !== true || !info.entry || !info.shiftEndDate) return;
+    const minutesLeft = Math.round((info.shiftEndDate - now) / 60000);
+    if(minutesLeft <= 60){
+      dailyFired[today] = true;
+      saveDailyFired();
+      runDailyCheck(true);
+    }
   }
 
   let acState = {}; // hex -> {onGround, lastSeen}
@@ -1494,6 +1711,15 @@
   function wireForms(){
     $('refreshBtn').addEventListener('click', ()=>pollBoard(true));
     $('liveToggleBtn').addEventListener('click', ()=>setLive(!settings.liveTracking));
+    $('dailyCheckBtn').addEventListener('click', ()=>runDailyCheck(false));
+
+    $('dayModalClose').addEventListener('click', closeDayModal);
+    $('dayModalBackdrop').addEventListener('click', (e)=>{
+      if(e.target === $('dayModalBackdrop')) closeDayModal();
+    });
+    document.addEventListener('keydown', (e)=>{
+      if(e.key === 'Escape') closeDayModal();
+    });
     $('liveToggleSetting').addEventListener('change', (e)=>setLive(e.target.checked));
 
     $('rosterFile').addEventListener('change', ()=>{
@@ -1631,10 +1857,10 @@
     applySettingsToForm();
     renderDuty(); renderCodeChips();
     renderRosterLoaded(); renderCalendar();
-    renderBoard(); renderSpToday(); renderLog();
+    renderBoard(); renderSpToday(); renderLog(); renderDailyList();
     tickClock(); setInterval(tickClock, 1000);
-    setInterval(()=>{ renderDuty(); checkBreaks(); }, 60000);
-    checkBreaks();
+    setInterval(()=>{ renderDuty(); checkBreaks(); checkDailyAutoTrigger(); }, 60000);
+    checkBreaks(); checkDailyAutoTrigger();
     if(settings.liveTracking) setLive(true);
     const buildLabel = $('buildIdLabel');
     if(buildLabel) buildLabel.textContent = BUILD_ID;
